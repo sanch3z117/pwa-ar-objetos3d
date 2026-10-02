@@ -1,5 +1,5 @@
 // sw.js — Service Worker del Atlas 3D de Arquitectura de Software.
-// Sesión 28: registro y ciclo de vida — install, activate y un fetch que deja pasar la petición.
+// Sesiones 28-29: ciclo de vida e intercepción del fetch con caches.match().
 
 const CACHE_NAME = 'atlas3d-v1';
 const CORE_ASSETS = [
@@ -19,5 +19,9 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  event.respondWith(fetch(event.request));
+  event.respondWith(
+    caches.match(event.request).then(
+      encontrado => encontrado || fetch(event.request)
+    )
+  );
 });
