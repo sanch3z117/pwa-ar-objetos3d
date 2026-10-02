@@ -1,3 +1,3 @@
-import { PatronArquitectura } from '../dominio/PatronArquitectura.ts'
+import type { PatronArquitectura } from '../dominio/PatronArquitectura.ts'
 
 export const patrones: PatronArquitectura[] = []

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#f4f7f8"/>
+  <rect width="1280" height="72" fill="#102a43"/>
+  <circle cx="52" cy="36" r="22" fill="#70d6c5"/>
+  <path d="m52 22 13 7v14l-13 7-13-7V29l13-7Z" fill="#102a43" stroke="#f6bd60" stroke-width="3"/>
+  <text x="92" y="45" fill="#fff" font-family="sans-serif" font-size="25" font-weight="700">Atlas 3D</text>
+  <text x="72" y="128" fill="#102a43" font-family="sans-serif" font-size="32" font-weight="700">Arquitecturas de Software</text>
+  <text x="72" y="160" fill="#486581" font-family="sans-serif" font-size="17">Explora patrones y arquitecturas en un catálogo interactivo.</text>
+  <rect x="72" y="204" width="322" height="410" rx="14" fill="#fff" stroke="#d9e2ec"/>
+  <text x="100" y="244" fill="#102a43" font-family="sans-serif" font-size="20" font-weight="700">Patrones</text>
+  <g fill="#486581" font-family="sans-serif" font-size="16"><text x="100" y="284">Arquitectura en Capas</text><text x="100" y="324">MVC</text><text x="100" y="364">Árbol Binario</text><text x="100" y="404">Cliente-Servidor</text><text x="100" y="444">Microservicios</text><text x="100" y="484">Publicador-Suscriptor</text></g>
+  <rect x="438" y="204" width="770" height="410" rx="14" fill="#102a43"/>
+  <path d="M822 290 1010 386v136l-188 94-188-94V386l188-96Z" fill="#173f5f" stroke="#70d6c5" stroke-width="8"/>
+  <path d="m822 290 188 96-188 96-188-96 188-96Z" fill="#20639b" stroke="#70d6c5" stroke-width="8"/>
+  <path d="M822 482v134M634 386l188 96 188-96" fill="none" stroke="#70d6c5" stroke-width="8"/>
+  <circle cx="634" cy="386" r="14" fill="#f6bd60"/><circle cx="822" cy="482" r="14" fill="#ee6c4d"/><circle cx="1010" cy="386" r="14" fill="#f6bd60"/>
+  <text x="472" y="250" fill="#fff" font-family="sans-serif" font-size="20">Vista 3D · Arquitectura en Capas</text>
+</svg>

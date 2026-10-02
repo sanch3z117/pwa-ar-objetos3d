@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="390" height="844" fill="#f4f7f8"/>
+  <rect width="390" height="70" fill="#102a43"/>
+  <circle cx="35" cy="35" r="19" fill="#70d6c5"/><path d="m35 23 11 6v12l-11 6-11-6V29l11-6Z" fill="#102a43" stroke="#f6bd60" stroke-width="3"/>
+  <text x="65" y="43" fill="#fff" font-family="sans-serif" font-size="22" font-weight="700">Atlas 3D</text>
+  <text x="24" y="116" fill="#102a43" font-family="sans-serif" font-size="26" font-weight="700">Catálogo</text>
+  <rect x="24" y="145" width="342" height="280" rx="14" fill="#102a43"/>
+  <path d="M195 190 294 240v72l-99 50-99-50v-72l99-50Z" fill="#173f5f" stroke="#70d6c5" stroke-width="5"/>
+  <path d="m195 190 99 50-99 50-99-50 99-50Z" fill="#20639b" stroke="#70d6c5" stroke-width="5"/>
+  <path d="M195 290v72M96 240l99 50 99-50" fill="none" stroke="#70d6c5" stroke-width="5"/>
+  <circle cx="96" cy="240" r="9" fill="#f6bd60"/><circle cx="195" cy="290" r="9" fill="#ee6c4d"/><circle cx="294" cy="240" r="9" fill="#f6bd60"/>
+  <text x="48" y="462" fill="#102a43" font-family="sans-serif" font-size="20" font-weight="700">Arquitecturas</text>
+  <rect x="24" y="490" width="342" height="54" rx="8" fill="#fff" stroke="#d9e2ec"/><text x="44" y="524" fill="#486581" font-family="sans-serif" font-size="16">Arquitectura en Capas</text>
+  <rect x="24" y="558" width="342" height="54" rx="8" fill="#fff" stroke="#d9e2ec"/><text x="44" y="592" fill="#486581" font-family="sans-serif" font-size="16">MVC</text>
+  <rect x="24" y="626" width="342" height="54" rx="8" fill="#fff" stroke="#d9e2ec"/><text x="44" y="660" fill="#486581" font-family="sans-serif" font-size="16">Microservicios</text>
+</svg>

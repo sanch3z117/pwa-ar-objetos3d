@@ -1,15 +1,33 @@
 {
+  "id": "/",
+  "lang": "es",
   "name": "Atlas 3D de Arquitectura de Software",
   "short_name": "Atlas 3D",
-  "description": "Catálogo interactivo en 3D de patrones y arquitecturas de software, con soporte de realidad aumentada.",
+  "description": "Catálogo interactivo en 3D de ocho arquitecturas de software: Capas, MVC, Árbol Binario, Cliente-Servidor, Cliente-Caché-Servidor, Microservicios, Publicador-Suscriptor y Repositorio.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b1220",
-  "theme_color": "#0b1220",
+  "orientation": "any",
+  "background_color": "#102a43",
+  "theme_color": "#70d6c5",
   "icons": [
-    { "src": "/iconos/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/iconos/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/iconos/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/iconos/atlas-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/iconos/atlas-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/iconos/atlas-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/atlas-desktop.svg",
+      "sizes": "1280x720",
+      "type": "image/svg+xml",
+      "form_factor": "wide",
+      "label": "Catálogo 3D de arquitecturas de software en escritorio"
+    },
+    {
+      "src": "/screenshots/atlas-mobile.svg",
+      "sizes": "390x844",
+      "type": "image/svg+xml",
+      "label": "Catálogo 3D de arquitecturas de software en móvil"
+    }
   ]
 }
