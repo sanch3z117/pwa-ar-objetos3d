@@ -1,0 +1,144 @@
+// db.ts — IndexedDB del Atlas 3D: el progreso del usuario.
+// Sesión 33: esquema, CRUD, consultas con índice/cursor y nota de estudio
+// cifrada (reutiliza cripto.ts, el patrón de la Sesión 22).
+
+import { cifrarTexto, descifrarTexto } from './cripto.ts'
+
+export interface RegistroProgreso {
+  modeloId: string
+  favorito: boolean
+  ultimaVisita: number | null
+  notaCifrada: ArrayBuffer | null
+  notaIv: Uint8Array | null
+}
+
+/** Abre (o crea) la base de datos del progreso. Los stores e índices solo se tocan aquí. */
+export function abrirBaseDeDatos(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const peticion = indexedDB.open('atlas3d-progreso-db', 1)
+
+    peticion.onupgradeneeded = event => {
+      const db = (event.target as IDBOpenDBRequest).result
+      const store = db.createObjectStore('progreso', { keyPath: 'modeloId' })
+      store.createIndex('porFavorito', 'favorito', { unique: false })
+      store.createIndex('porUltimaVisita', 'ultimaVisita', { unique: false })
+      db.createObjectStore('config', { keyPath: 'clave' })
+    }
+
+    peticion.onsuccess = event => resolve((event.target as IDBOpenDBRequest).result)
+    peticion.onerror = event => reject((event.target as IDBOpenDBRequest).error)
+  })
+}
+
+/** Marca un modelo como visto. put(): crea el registro la primera vez, actualiza después. */
+export function marcarModeloVisto(db: IDBDatabase, modeloId: string): Promise<RegistroProgreso> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('progreso', 'readwrite')
+    const store = tx.objectStore('progreso')
+    const peticion = store.get(modeloId)
+
+    peticion.onsuccess = () => {
+      const registro: RegistroProgreso = (peticion.result as RegistroProgreso | undefined) || {
+        modeloId,
+        favorito: false,
+        ultimaVisita: null,
+        notaCifrada: null,
+        notaIv: null,
+      }
+      registro.ultimaVisita = Date.now()
+      const escritura = store.put(registro)
+      escritura.onsuccess = () => resolve(registro)
+      escritura.onerror = () => reject(escritura.error)
+    }
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
+/** Alterna el favorito de un modelo y devuelve su nuevo estado. */
+export function alternarFavorito(db: IDBDatabase, modeloId: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('progreso', 'readwrite')
+    const store = tx.objectStore('progreso')
+    const peticion = store.get(modeloId)
+
+    peticion.onsuccess = () => {
+      const registro: RegistroProgreso = (peticion.result as RegistroProgreso | undefined) || {
+        modeloId,
+        favorito: false,
+        ultimaVisita: null,
+        notaCifrada: null,
+        notaIv: null,
+      }
+      registro.favorito = !registro.favorito
+      const escritura = store.put(registro)
+      escritura.onsuccess = () => resolve(registro.favorito)
+      escritura.onerror = () => reject(escritura.error)
+    }
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
+/** Devuelve los modelos favoritos del store. */
+export function obtenerFavoritos(db: IDBDatabase): Promise<RegistroProgreso[]> {
+  return new Promise(resolve => {
+    const store = db.transaction('progreso', 'readonly').objectStore('progreso')
+
+    // Nota: IndexedDB no admite valores booleanos como clave, así que el índice
+    // porFavorito no puede contener registros (IDBKeyRange.only(true) lanza
+    // DataError). Se recorre el store y se filtra por el campo favorito.
+    const todos = store.getAll()
+    todos.onsuccess = () => resolve((todos.result as RegistroProgreso[]).filter(r => r.favorito))
+    todos.onerror = () => resolve([])
+  })
+}
+
+/** Guarda la sal del cifrado (no es secreta; la contraseña nunca se guarda). */
+export function guardarConfig(db: IDBDatabase, clave: string, valor: unknown): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('config', 'readwrite')
+    const peticion = tx.objectStore('config').put({ clave, valor })
+    peticion.onsuccess = () => resolve()
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
+/** Lee un valor de configuración. Devuelve undefined si no existe. */
+export function obtenerConfig<T>(db: IDBDatabase, clave: string): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('config', 'readonly')
+    const peticion = tx.objectStore('config').get(clave)
+    peticion.onsuccess = () => resolve(peticion.result ? (peticion.result.valor as T) : undefined)
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
+/** Guarda (cifrada) la nota de estudio de un modelo. El resto del registro queda plano. */
+export async function guardarNotaDeEstudio(db: IDBDatabase, clave: CryptoKey, modeloId: string, texto: string): Promise<void> {
+  const { cifrado, iv } = await cifrarTexto(clave, texto)
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('progreso', 'readwrite')
+    const store = tx.objectStore('progreso')
+    const lectura = store.get(modeloId)
+
+    lectura.onsuccess = () => {
+      const registro: RegistroProgreso = (lectura.result as RegistroProgreso | undefined) || {
+        modeloId,
+        favorito: false,
+        ultimaVisita: null,
+        notaCifrada: null,
+        notaIv: null,
+      }
+      registro.notaCifrada = cifrado
+      registro.notaIv = iv
+      const escritura = store.put(registro)
+      escritura.onsuccess = () => resolve()
+      escritura.onerror = () => reject(escritura.error)
+    }
+    lectura.onerror = () => reject(lectura.error)
+  })
+}
+
+/** Descifra la nota de estudio de un registro. */
+export function leerNotaDeEstudio(clave: CryptoKey, registro: RegistroProgreso): Promise<string> {
+  return descifrarTexto(clave, { cifrado: registro.notaCifrada!, iv: registro.notaIv! })
+}
