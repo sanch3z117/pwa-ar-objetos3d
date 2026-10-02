@@ -1,6 +1,6 @@
 // sw.js — Service Worker del Atlas 3D de Arquitectura de Software.
-// Sesiones 28-30: ciclo de vida, intercepción con caches.match(),
-// put() manual de íconos y versionado del caché (atlas3d-v2).
+// Sesiones 28-31: ciclo de vida, intercepción, put() de íconos y versionado
+// (atlas3d-v2), y Cache First como manejador del fetch.
 
 const CACHE_NAME = 'atlas3d-v2';
 const CORE_ASSETS = [
@@ -36,10 +36,18 @@ self.addEventListener('activate', event => {
   );
 });
 
+// Estrategia: Cache First — caché primero; si falta, red y se guarda con put()
+function cacheFirst(peticion) {
+  return caches.match(peticion).then(enCache => {
+    if (enCache) return enCache;
+    return fetch(peticion).then(respuesta => {
+      const clon = respuesta.clone();
+      caches.open(CACHE_NAME).then(cache => cache.put(peticion, clon));
+      return respuesta;
+    });
+  });
+}
+
 self.addEventListener('fetch', event => {
-  event.respondWith(
-    caches.match(event.request).then(
-      encontrado => encontrado || fetch(event.request)
-    )
-  );
+  event.respondWith(cacheFirst(event.request));
 });
