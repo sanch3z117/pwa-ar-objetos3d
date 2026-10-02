@@ -1,6 +1,7 @@
 // sw.js — Service Worker del Atlas 3D de Arquitectura de Software.
-// Sesiones 28-31: ciclo de vida, intercepción, put() de íconos y versionado
-// (atlas3d-v2), y Cache First como manejador del fetch.
+// Sesión 28 (registro y ciclo de vida), Sesión 29 (intercepción con caches.match),
+// Sesión 30 (put() manual de íconos + versionado atlas3d-v2) y
+// Sesiones 31-32 (estrategias de caché enrutadas por tipo de recurso).
 
 const CACHE_NAME = 'atlas3d-v2';
 const CORE_ASSETS = [
@@ -36,7 +37,17 @@ self.addEventListener('activate', event => {
   );
 });
 
-// Estrategia: Cache First — caché primero; si falta, red y se guarda con put()
+// Estrategia 1: Cache Only — nunca toca la red
+function cacheOnly(peticion) {
+  return caches.match(peticion);
+}
+
+// Estrategia 2: Network Only — nunca toca el caché
+function networkOnly(peticion) {
+  return fetch(peticion);
+}
+
+// Estrategia 3: Cache First — caché primero; si falta, red y se guarda con put()
 function cacheFirst(peticion) {
   return caches.match(peticion).then(enCache => {
     if (enCache) return enCache;
@@ -48,6 +59,41 @@ function cacheFirst(peticion) {
   });
 }
 
+// Estrategia 4: Network First — red primero; si falla, caché como respaldo
+function networkFirst(peticion) {
+  return fetch(peticion)
+    .then(respuesta => {
+      const clon = respuesta.clone();
+      caches.open(CACHE_NAME).then(cache => cache.put(peticion, clon));
+      return respuesta;
+    })
+    .catch(() => caches.match(peticion));
+}
+
+// Estrategia 5: Stale-While-Revalidate — responde del caché y actualiza en segundo plano
+function staleWhileRevalidate(peticion) {
+  return caches.open(CACHE_NAME).then(cache =>
+    cache.match(peticion).then(enCache => {
+      const actualizacion = fetch(peticion).then(respuesta => {
+        cache.put(peticion, respuesta.clone());
+        return respuesta;
+      });
+      return enCache || actualizacion;
+    })
+  );
+}
+
 self.addEventListener('fetch', event => {
-  event.respondWith(cacheFirst(event.request));
+  const url = new URL(event.request.url);
+
+  if (url.pathname.startsWith('/iconos/')) {
+    // Íconos y, más adelante, modelos .glb: inmutables -> Cache First
+    event.respondWith(cacheFirst(event.request));
+  } else if (url.pathname.startsWith('/api/')) {
+    // Futuro catálogo de modelos: debe verse al día -> Network First
+    event.respondWith(networkFirst(event.request));
+  } else {
+    // Shell (HTML, manifest): rápido, y se actualiza solo -> Stale-While-Revalidate
+    event.respondWith(staleWhileRevalidate(event.request));
+  }
 });
