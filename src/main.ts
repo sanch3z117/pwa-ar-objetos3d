@@ -4,13 +4,17 @@ import {
   abrirBaseDeDatos,
   alternarFavorito,
   encolarDescargas,
+  guardarNotaDeEstudio,
+  leerNotaDeEstudio,
   marcarModeloVisto,
   obtenerDescargas,
-  obtenerFavoritos,
+  obtenerTodoElProgreso,
+  type RegistroProgreso,
 } from './datos/db.ts'
+import { derivarClaveDesdeContrasena } from './datos/cripto.ts'
 import { crearVisor, type EstadoAR } from './visor.ts'
 import { CATALOGO, modeloPorId } from './modelos/index.ts'
-import { ROLES } from './modelos/tipos.ts'
+import { ROLES, type DefinicionModelo } from './modelos/tipos.ts'
 import {
   hayOrientacionReal,
   iniciarControlOrientacion,
@@ -19,13 +23,7 @@ import {
 } from './sensores.ts'
 import { describirErrorCamara, detenerCamaraDeFondo, iniciarCamaraDeFondo } from './camara.ts'
 import { estadoAvisos, mostrarAviso, pedirPermisoAvisos } from './avisos.ts'
-import {
-  descargarPendientes,
-  ETIQUETA_SYNC,
-  leerFicha,
-  MODELOS_IDS,
-  type Ficha,
-} from './descargas.ts'
+import { descargarPendientes, ETIQUETA_SYNC, leerFicha, MODELOS_IDS, type Ficha } from './descargas.ts'
 import {
   estadoInstalacion,
   iniciarInstalacion,
@@ -37,195 +35,126 @@ import { iniciarConexion } from './conexion.ts'
 import { describirErrorAR, diagnosticarAR, mensajeSoporteAR, pedirSesionAR } from './xr.ts'
 import { describirRastro } from './rastro.ts'
 
-// Las ocho tarjetas del catálogo, en el mismo orden del HTML. Solo Capas, MVC y
-// Microservicios tienen modelo 3D implementado (Sesión 40).
-const TARJETAS_IDS = [
-  'capas',
-  'mvc',
-  'arbol-binario',
-  'cliente-servidor',
-  'cliente-cache-servidor',
-  'microservicios',
-  'pub-sub',
-  'repositorio',
-]
-
-const BASE = import.meta.env.BASE_URL
-
 registerSW({
   immediate: true,
   onRegisteredSW(swUrl, registration) {
     console.log('SW de Workbox registrado:', swUrl, registration)
+  },
+  onOfflineReady() {
+    estadoDescarga.textContent = '✓ La app ya funciona sin conexión.'
   },
   onRegisterError(error) {
     console.error('Error al registrar el SW de Workbox:', error)
   },
 })
 
+// ── Plantilla de la interfaz ──────────────────────────────────────────────
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <header class="site-header">
-    <a class="brand" href="#inicio" aria-label="Atlas 3D, inicio">
-      <img src="${BASE}iconos/atlas-192.png" alt="" width="42" height="42">
-      <span>Atlas <strong>3D</strong></span>
-    </a>
-    <nav class="main-nav" aria-label="Navegación principal">
-      <a class="active" href="#inicio">Inicio</a>
-      <a href="#visor-3d">Visor 3D</a>
-      <a href="#catalogo">Catálogo</a>
-    </nav>
-    <span class="status"><i></i> Exploración 3D</span>
-  </header>
+  <p id="estado-conexion" class="estado-conexion" role="status" hidden></p>
 
-  <main id="inicio">
-    <section class="hero-section" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">MAPA DE SISTEMAS · EDICIÓN 01</p>
-        <h1 id="hero-title">Arquitecturas que<br><em>dan forma</em> al software.</h1>
-        <p class="hero-description">Un atlas visual para entender cómo se organizan, conectan y evolucionan los sistemas de software.</p>
-        <div class="hero-actions">
-          <a class="primary-button" href="#visor-3d">Explorar en 3D <span>↗</span></a>
-          <span class="hero-note">03 modelos 3D<br>+ realidad aumentada</span>
-        </div>
+  <main class="contenido">
+    <section class="visor-zona">
+      <div class="visor-barra">
+        <button type="button" id="btn-orientacion">📱 Rotar con el teléfono</button>
+        <button type="button" id="btn-calibrar" disabled>Calibrar</button>
+        <button type="button" id="btn-camara">📷 Cámara de fondo</button>
+        <button type="button" id="btn-ar" disabled>🥽 Ver en AR</button>
+        <span id="lectura-visor" class="lectura-visor"></span>
       </div>
-      <div class="hero-visual" aria-label="Representación visual de una arquitectura conectada">
-        <div class="orbit orbit-one"></div>
-        <div class="orbit orbit-two"></div>
-        <div class="cube cube-back"></div>
-        <div class="cube cube-front"><span></span><span></span><span></span></div>
-        <div class="node node-one"></div>
-        <div class="node node-two"></div>
-        <div class="node node-three"></div>
-        <p class="visual-label label-top">ESTRUCTURA</p>
-        <p class="visual-label label-bottom">CONEXIÓN · FLUJO · ESCALA</p>
-      </div>
-    </section>
-
-    <section class="visor-section" id="visor-3d" aria-labelledby="visor-title">
-      <div class="visor-heading">
-        <div>
-          <p class="eyebrow">VISOR 3D · MODELOS Y REALIDAD AUMENTADA</p>
-          <h2 id="visor-title">Toca una pieza,<br><em>léela en 3D.</em></h2>
-        </div>
-        <p class="visor-intro">Elige un modelo, gira la escena con el dedo o el ratón, y toca una pieza para ver qué hace. En un teléfono compatible puedes apoyarlo sobre tu mesa con realidad aumentada.</p>
+      <p id="aviso-visor" class="aviso-visor" role="status" hidden></p>
+      <div id="visor" class="visor">
+        <video id="fondo-camara" class="fondo-camara" playsinline muted hidden></video>
       </div>
 
-      <div class="visor-marco">
-        <div id="visor" class="visor" aria-label="Visor 3D de arquitecturas de software">
-          <video id="fondo-camara" class="fondo-camara" playsinline muted hidden></video>
-          <div id="xr-overlay" class="xr-overlay">
-            <p id="xr-estado">Sesión de realidad aumentada activa</p>
-            <p id="xr-pieza" class="xr-pieza"></p>
-            <p id="xr-datos" class="xr-datos"></p>
-            <div class="xr-botones">
-              <button id="btn-pieza-ant" type="button" aria-label="Pieza anterior">◀</button>
-              <button id="btn-pieza-sig" type="button" aria-label="Pieza siguiente">▶</button>
-              <button id="btn-salir-ar" type="button">Salir de AR</button>
-            </div>
-          </div>
-        </div>
+      <section class="modelo-panel" aria-label="Modelo de arquitectura">
+        <div class="modelo-tabs" id="tabs-modelo" role="group" aria-label="Elegir modelo"></div>
+        <p id="modelo-resumen" class="modelo-resumen"></p>
+        <div id="leyenda" class="leyenda" aria-label="Leyenda de colores"></div>
+        <div id="chips-piezas" class="chips" role="group" aria-label="Piezas del modelo"></div>
+        <div id="pieza-detalle" class="pieza-detalle" aria-live="polite"></div>
+      </section>
 
-        <div class="modelo-panel">
-          <div class="modelo-tabs" id="tabs-modelo" role="tablist" aria-label="Modelos de arquitectura"></div>
-          <p id="resumen-modelo" class="modelo-resumen"></p>
-          <div class="leyenda" id="leyenda"></div>
-          <div class="chips" id="chips-piezas"></div>
-          <div class="detalle" id="detalle" aria-live="polite"></div>
-        </div>
-
-        <div class="visor-controles">
-          <button id="btn-orientacion" type="button">📱 Rotar con el teléfono</button>
-          <button id="btn-calibrar" type="button" disabled>🎯 Calibrar</button>
-          <button id="btn-camara" type="button">📷 Cámara de fondo</button>
-          <button id="btn-ar" type="button">🕶 Ver en AR</button>
-          <button id="btn-avisos" type="button">🔔 Activar avisos</button>
-        </div>
-        <p id="lectura-orientacion" class="visor-lectura" aria-live="polite"></p>
-        <p id="estado-ar" class="visor-lectura" aria-live="polite"></p>
-        <p id="estado-avisos" class="visor-lectura" aria-live="polite"></p>
-        <p id="aviso-visor" class="visor-aviso" aria-live="polite"></p>
-
-        <details class="diag-ar">
-          <summary>Diagnóstico de realidad aumentada</summary>
-          <pre id="diag-ar"></pre>
-          <button id="btn-recomprobar" type="button">Comprobar de nuevo</button>
-        </details>
-
-        <div class="descargas">
-          <button id="btn-descargar" type="button">⬇ Descargar fichas</button>
-          <span id="estado-descarga" role="status">Fichas sin descargar.</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="catalog-section" id="catalogo" aria-labelledby="catalog-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">EL CATÁLOGO</p>
-          <h2 id="catalog-title">Ocho formas de<br><em>pensar un sistema.</em></h2>
-        </div>
-        <p class="section-intro">Cada arquitectura responde a una manera distinta de separar responsabilidades, coordinar componentes y hacer crecer una idea.</p>
-      </div>
-      <div class="pattern-grid">
-        <article class="pattern-card featured"><span class="card-number">01</span><h3>Arquitectura<br>en Capas</h3><p>Orden vertical · Dependencias claras</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">02</span><h3>MVC</h3><p>Modelo · Vista · Controlador</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">03</span><h3>Árbol<br>Binario</h3><p>Jerarquía · Búsqueda · Recursión</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">04</span><h3>Cliente-<br>Servidor</h3><p>Solicitud · Respuesta · Red</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">05</span><h3>Cliente-<br>Caché-Servidor</h3><p>Velocidad · Memoria · Disponibilidad</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">06</span><h3>Micro-<br>servicios</h3><p>Autonomía · Escala · Resiliencia</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">07</span><h3>Publicador-<br>Suscriptor</h3><p>Eventos · Mensajes · Desacople</p><span class="card-arrow">↗</span></article>
-        <article class="pattern-card"><span class="card-number">08</span><h3>Repositorio</h3><p>Datos · Acceso · Persistencia</p><span class="card-arrow">↗</span></article>
-      </div>
+      <p id="estado-ar" class="estado-ar" role="status"></p>
+      <details class="diag-ar">
+        <summary>Diagnóstico de realidad aumentada</summary>
+        <pre id="diag-ar" class="diag-ar-texto"></pre>
+        <button type="button" id="btn-recomprobar">Comprobar de nuevo</button>
+      </details>
+      <p class="aviso-demo">Toca una pieza para ver qué hace; arrastra para girar la vista. Con la cámara de fondo NO es realidad aumentada: el modelo solo se dibuja encima del video. El botón «Ver en AR» abre una sesión WebXR real: el anillo verde busca una superficie, tocas para apoyar el modelo y lo mueves, giras y escalas con los dedos; con ◀ ▶ recorres sus piezas.</p>
     </section>
 
     <section class="instalar-zona" aria-labelledby="titulo-instalar">
       <h2 id="titulo-instalar">Instalar la app</h2>
       <div class="instalar-barra">
-        <button id="btn-instalar" type="button" hidden>⬇ Instalar Atlas 3D</button>
-        <span id="estado-instalacion" role="status"></span>
+        <button type="button" id="btn-instalar" hidden>⬇ Instalar Atlas 3D</button>
+        <span id="estado-instalacion" class="estado-instalacion" role="status"></span>
       </div>
     </section>
 
-    <section class="atlas-footer" id="sobre-atlas">
-      <span>ATLAS 3D / ARQUITECTURA DE SOFTWARE</span>
-      <span>VISOR 3D · RA · FUNCIONA SIN CONEXIÓN</span>
+    <section class="descargas-zona" aria-labelledby="titulo-descargas">
+      <h2 id="titulo-descargas">Uso sin conexión</h2>
+      <div class="descargas-barra">
+        <button type="button" id="btn-avisos">🔔 Activar avisos</button>
+        <button type="button" id="btn-descargar">⬇ Descargar fichas para usar sin conexión</button>
+        <span id="estado-avisos" class="estado-avisos"></span>
+      </div>
+      <progress id="progreso-descarga" hidden></progress>
+      <p id="estado-descarga" class="estado-descarga" role="status"></p>
     </section>
   </main>
 
-  <div id="banda-conexion" class="banda-conexion" role="status" hidden></div>
+  <div id="xr-overlay" class="xr-overlay">
+    <p id="xr-estado"></p>
+    <p id="xr-datos" class="xr-datos"></p>
+    <div class="xr-piezas">
+      <button type="button" id="btn-pieza-ant" aria-label="Pieza anterior">◀</button>
+      <p id="xr-pieza" class="xr-pieza"></p>
+      <button type="button" id="btn-pieza-sig" aria-label="Pieza siguiente">▶</button>
+    </div>
+    <button type="button" id="btn-salir-ar">Salir de AR</button>
+  </div>
+
+  <div class="atlas-demo">
+    <h1>Atlas 3D de Arquitectura de Software</h1>
+    <p class="aviso-demo">Marca cada modelo como visto, guárdalo como favorito o escribe una nota de estudio (se cifra en tu dispositivo).</p>
+    <div class="modelos-grid" id="modelos-grid"></div>
+  </div>
 `
 
 // ── Elementos ──────────────────────────────────────────────────────────────
+const estadoConexion = document.querySelector<HTMLParagraphElement>('#estado-conexion')!
 const visorEl = document.querySelector<HTMLElement>('#visor')!
+const videoFondo = document.querySelector<HTMLVideoElement>('#fondo-camara')!
 const overlayAR = document.querySelector<HTMLElement>('#xr-overlay')!
 const xrEstado = document.querySelector<HTMLParagraphElement>('#xr-estado')!
-const xrPieza = document.querySelector<HTMLParagraphElement>('#xr-pieza')!
 const xrDatos = document.querySelector<HTMLParagraphElement>('#xr-datos')!
+const xrPieza = document.querySelector<HTMLParagraphElement>('#xr-pieza')!
 const btnPiezaAnt = document.querySelector<HTMLButtonElement>('#btn-pieza-ant')!
 const btnPiezaSig = document.querySelector<HTMLButtonElement>('#btn-pieza-sig')!
 const btnSalirAR = document.querySelector<HTMLButtonElement>('#btn-salir-ar')!
 const tabsModelo = document.querySelector<HTMLDivElement>('#tabs-modelo')!
-const resumenModelo = document.querySelector<HTMLParagraphElement>('#resumen-modelo')!
+const modeloResumen = document.querySelector<HTMLParagraphElement>('#modelo-resumen')!
 const leyendaEl = document.querySelector<HTMLDivElement>('#leyenda')!
 const chipsPiezas = document.querySelector<HTMLDivElement>('#chips-piezas')!
-const detalleEl = document.querySelector<HTMLDivElement>('#detalle')!
+const piezaDetalle = document.querySelector<HTMLDivElement>('#pieza-detalle')!
 const btnOrientacion = document.querySelector<HTMLButtonElement>('#btn-orientacion')!
 const btnCalibrar = document.querySelector<HTMLButtonElement>('#btn-calibrar')!
 const btnCamara = document.querySelector<HTMLButtonElement>('#btn-camara')!
 const btnAR = document.querySelector<HTMLButtonElement>('#btn-ar')!
-const btnAvisos = document.querySelector<HTMLButtonElement>('#btn-avisos')!
-const lecturaOrientacion = document.querySelector<HTMLParagraphElement>('#lectura-orientacion')!
+const lecturaVisor = document.querySelector<HTMLSpanElement>('#lectura-visor')!
+const avisoVisorEl = document.querySelector<HTMLParagraphElement>('#aviso-visor')!
 const estadoAREl = document.querySelector<HTMLParagraphElement>('#estado-ar')!
-const estadoAvisosEl = document.querySelector<HTMLParagraphElement>('#estado-avisos')!
-const avisoVisor = document.querySelector<HTMLParagraphElement>('#aviso-visor')!
 const detallesAR = document.querySelector<HTMLDetailsElement>('.diag-ar')!
 const diagAR = document.querySelector<HTMLPreElement>('#diag-ar')!
 const btnRecomprobar = document.querySelector<HTMLButtonElement>('#btn-recomprobar')!
+const btnAvisos = document.querySelector<HTMLButtonElement>('#btn-avisos')!
 const btnDescargar = document.querySelector<HTMLButtonElement>('#btn-descargar')!
-const estadoDescarga = document.querySelector<HTMLSpanElement>('#estado-descarga')!
+const estadoAvisosEl = document.querySelector<HTMLSpanElement>('#estado-avisos')!
+const progresoDescarga = document.querySelector<HTMLProgressElement>('#progreso-descarga')!
+const estadoDescarga = document.querySelector<HTMLParagraphElement>('#estado-descarga')!
 const btnInstalar = document.querySelector<HTMLButtonElement>('#btn-instalar')!
 const estadoInstalacionEl = document.querySelector<HTMLSpanElement>('#estado-instalacion')!
-const bandaConexion = document.querySelector<HTMLDivElement>('#banda-conexion')!
-const videoFondo = document.querySelector<HTMLVideoElement>('#fondo-camara')!
+const modelosGrid = document.querySelector<HTMLDivElement>('#modelos-grid')!
 
 // ── Estado ────────────────────────────────────────────────────────────────
 let db: IDBDatabase | null = null
@@ -235,10 +164,17 @@ let fichaActual: Ficha | null = null
 let sesionAR: XRSession | null = null
 let controlOrientacion: ControlOrientacion | null = null
 let streamFondo: MediaStream | null = null
+let claveSesion: CryptoKey | null = null
+let progresoActual = new Map<string, RegistroProgreso>()
+let descargados = new Set<string>()
+let yaDesplazado = false
 
 const GRADOS_A_RAD = Math.PI / 180
-const avisarVisor = (mensaje: string) => {
-  avisoVisor.textContent = mensaje
+const MODELO_DESTACADO = new URLSearchParams(location.search).get('modelo')
+
+function avisarVisor(mensaje: string): void {
+  avisoVisorEl.textContent = mensaje
+  avisoVisorEl.hidden = mensaje.length === 0
 }
 
 const visor = crearVisor(visorEl, {
@@ -258,10 +194,7 @@ visor.alSeleccionar((id) => sincronizarPieza(id))
 // ── Modelos y piezas ──────────────────────────────────────────────────────
 function elegirModelo(id: string): void {
   const def = modeloPorId(id)
-  if (!def) {
-    avisarVisor('Ese modelo todavía no está en el visor: las guías construyen Capas, MVC y Microservicios.')
-    return
-  }
+  if (!def) return
   modeloActualId = id
   piezaActual = null
   fichaActual = null
@@ -274,7 +207,7 @@ function elegirModelo(id: string): void {
     b.addEventListener('click', () => elegirModelo(b.dataset.id!))
   })
 
-  resumenModelo.textContent = def.resumen
+  modeloResumen.textContent = def.resumen
   const roles = [...new Set(def.piezas.map((p) => p.rol))]
   leyendaEl.innerHTML = roles
     .map((r) => `<span class="leyenda-item"><i style="background:${ROLES[r].css}"></i>${ROLES[r].nombre}</span>`)
@@ -294,7 +227,6 @@ function elegirModelo(id: string): void {
 
   pintarDetalle()
   pintarPiezaAR()
-  // La ficha ampliada llega de la caché (sin conexión) o de la red; si no hay, se usa el resumen del código.
   void leerFicha(id).then((ficha) => {
     if (modeloActualId !== id) return
     fichaActual = ficha
@@ -307,36 +239,38 @@ function sincronizarPieza(id: string | null): void {
   piezaActual = id
   visor.seleccionar(id)
   chipsPiezas.querySelectorAll<HTMLButtonElement>('.chip').forEach((b) => {
-    const activo = b.dataset.id === id
-    b.setAttribute('aria-pressed', String(activo))
-    b.classList.toggle('activo', activo)
+    b.setAttribute('aria-pressed', String(b.dataset.id === id))
   })
   pintarDetalle()
   pintarPiezaAR()
 }
 
+function nombresDe(def: DefinicionModelo, ids: string[]): string {
+  return ids.map((x) => def.piezas.find((p) => p.id === x)?.nombre ?? x).join(', ')
+}
+
 function pintarDetalle(): void {
   const def = modeloActualId ? modeloPorId(modeloActualId) : undefined
   if (!def) {
-    detalleEl.innerHTML =
-      '<p>Toca una pieza del modelo, o elígela en la lista, para ver qué hace.</p>'
+    piezaDetalle.innerHTML = ''
     return
   }
   if (!piezaActual) {
-    detalleEl.innerHTML = `<p class="detalle-modelo"><strong>${def.nombre}</strong> — ${def.resumen}</p><p>Toca una pieza del modelo, o elígela en la lista, para ver qué hace. Toca la misma pieza otra vez para soltarla.</p>`
+    const extra = fichaActual
+      ? `<p><b>Cuándo usarlo.</b> ${fichaActual.cuandoUsarla}</p><p><b>Riesgo.</b> ${fichaActual.riesgo}</p>`
+      : '<p class="nota-ficha">Detalle ampliado no disponible: descarga las fichas (abajo) para leerlo sin conexión.</p>'
+    piezaDetalle.innerHTML = `<p>Toca una pieza del modelo, o elígela en la lista, para ver qué hace. Toca la misma pieza otra vez para soltarla.</p>${extra}`
     return
   }
   const pieza = def.piezas.find((p) => p.id === piezaActual)
   if (!pieza) return
-  const fichaPieza = fichaActual?.piezas[pieza.id]
-  const responsabilidad = fichaPieza?.responsabilidad ?? pieza.resumen
-  const habla = fichaPieza?.hablaCon?.length
-    ? `<p><strong>Habla con:</strong> ${fichaPieza.hablaCon.join(', ')}.</p>`
-    : ''
-  const aviso = fichaActual
-    ? ''
-    : '<p class="detalle-aviso">Detalle ampliado no disponible: descarga las fichas (abajo) para leerlo sin conexión.</p>'
-  detalleEl.innerHTML = `<h3>${pieza.nombre} <span class="detalle-rol">${ROLES[pieza.rol].nombre}</span></h3><p>${pieza.resumen}</p><p class="detalle-resp"><strong>Responsabilidad.</strong> ${responsabilidad}</p>${habla}${aviso}`
+  const extra = fichaActual?.piezas[pieza.id]
+  const detalleExtra = extra
+    ? `<p><b>Responsabilidad.</b> ${extra.responsabilidad}</p><p><b>Habla con:</b> ${nombresDe(def, extra.hablaCon ?? [])}.</p>`
+    : !fichaActual
+      ? '<p class="nota-ficha">Detalle ampliado no disponible: descarga las fichas (abajo) para leerlo sin conexión.</p>'
+      : ''
+  piezaDetalle.innerHTML = `<h3><i style="background:${ROLES[pieza.rol].css}"></i>${pieza.nombre} <small>${ROLES[pieza.rol].nombre}</small></h3><p>${pieza.resumen}</p>${detalleExtra}`
 }
 
 function pintarPiezaAR(): void {
@@ -350,8 +284,8 @@ function pintarPiezaAR(): void {
     return
   }
   const pieza = def.piezas.find((p) => p.id === piezaActual)
-  const fichaPieza = fichaActual?.piezas[piezaActual]
-  xrPieza.textContent = pieza ? `${pieza.nombre}: ${fichaPieza?.responsabilidad ?? pieza.resumen}` : ''
+  const extra = fichaActual?.piezas[piezaActual]
+  xrPieza.textContent = pieza ? `${pieza.nombre}: ${extra?.responsabilidad ?? pieza.resumen}` : ''
 }
 
 function recorrerPiezas(paso: number): void {
@@ -371,7 +305,7 @@ const apagarSensores = () => {
   visor.controlPorSensores(false)
   btnCalibrar.disabled = true
   btnOrientacion.textContent = '📱 Rotar con el teléfono'
-  lecturaOrientacion.textContent = ''
+  lecturaVisor.textContent = ''
 }
 
 btnOrientacion.addEventListener('click', async () => {
@@ -392,7 +326,7 @@ btnOrientacion.addEventListener('click', async () => {
   visor.controlPorSensores(true)
   controlOrientacion = iniciarControlOrientacion((x, y) => {
     visor.rotarHacia(x, y)
-    lecturaOrientacion.textContent = `Rotación X ${Math.round(x / GRADOS_A_RAD)}° · Y ${Math.round(y / GRADOS_A_RAD)}°`
+    lecturaVisor.textContent = `Rotación X ${Math.round(x / GRADOS_A_RAD)}° · Y ${Math.round(y / GRADOS_A_RAD)}°`
   })
   btnCalibrar.disabled = false
   btnOrientacion.textContent = '📱 Sensores: ACTIVOS (toca para apagar)'
@@ -535,48 +469,50 @@ btnSalirAR.addEventListener('click', () => {
 btnSalirAR.addEventListener('beforexrselect', (e) => e.preventDefault())
 btnPiezaAnt.addEventListener('beforexrselect', (e) => e.preventDefault())
 btnPiezaSig.addEventListener('beforexrselect', (e) => e.preventDefault())
-
 btnPiezaAnt.addEventListener('click', () => recorrerPiezas(-1))
 btnPiezaSig.addEventListener('click', () => recorrerPiezas(1))
 
-// ── Avisos (Sesión 37) ────────────────────────────────────────────────────
+// ── Avisos y descargas (Sesión 37) ───────────────────────────────────────
 function pintarAvisos(): void {
   const estado = estadoAvisos()
-  btnAvisos.textContent = estado === 'granted' ? '🔔 Avisos: ACTIVOS' : '🔔 Activar avisos'
+  btnAvisos.disabled = estado !== 'default'
   estadoAvisosEl.textContent =
     estado === 'granted'
       ? 'Avisos activos.'
       : estado === 'denied'
-        ? 'Avisos bloqueados; la app sigue funcionando igual.'
-        : 'Avisos sin activar.'
+        ? 'Avisos bloqueados (cámbialo en la configuración del sitio).'
+        : estado === 'no-soportado'
+          ? 'Este navegador no soporta notificaciones.'
+          : 'Avisos sin activar.'
 }
 
 btnAvisos.addEventListener('click', async () => {
-  const permiso = await pedirPermisoAvisos()
-  if (permiso === 'granted') {
-    await mostrarAviso('Avisos activados', 'Así se verán las notificaciones del Atlas.')
-  } else {
-    avisarVisor('No se activaron los avisos. La app sigue funcionando igual.')
-  }
+  if (estadoAvisos() !== 'default') return
+  const nuevo = await pedirPermisoAvisos()
+  if (nuevo === 'granted') await mostrarAviso('Avisos activados', 'Te avisaremos cuando las fichas estén listas.')
   pintarAvisos()
 })
 
-// ── Descargas de fichas con Background Sync (Sesión 37) ──────────────────
 function pintarProgreso(hechos: number, total: number): void {
-  estadoDescarga.textContent = `Descargando fichas: ${hechos} de ${total}…`
+  progresoDescarga.hidden = false
+  progresoDescarga.max = total
+  progresoDescarga.value = hechos
+  estadoDescarga.textContent =
+    hechos >= total
+      ? `✓ ${hechos} de ${total} fichas guardadas: ya puedes consultarlas sin conexión.`
+      : `Descargando… ${hechos} de ${total} fichas.`
 }
 
-async function refrescarDescargados(): Promise<void> {
+async function recargarProgreso(): Promise<void> {
   if (!db) return
-  const descargas = await obtenerDescargas(db)
-  const listas = descargas.filter((d) => d.estado === 'listo').length
-  if (descargas.length === 0) {
-    estadoDescarga.textContent = 'Fichas sin descargar.'
-  } else if (listas === descargas.length) {
-    estadoDescarga.textContent = `✓ ${listas} de ${descargas.length} fichas guardadas: ya puedes consultarlas sin conexión.`
-  } else {
-    estadoDescarga.textContent = `${listas} de ${descargas.length} fichas guardadas.`
-  }
+  const [todo, descargas] = await Promise.all([obtenerTodoElProgreso(db), obtenerDescargas(db)])
+  progresoActual = new Map(todo.map((p) => [p.modeloId, p]))
+  descargados = new Set(descargas.filter((d) => d.estado === 'listo').map((d) => d.modeloId))
+  renderCatalogo()
+  const total = descargados.size
+  if (total === 0) estadoDescarga.textContent = ''
+  else if (total >= MODELOS_IDS.length) estadoDescarga.textContent = `✓ ${total} de ${MODELOS_IDS.length} fichas guardadas: ya puedes consultarlas sin conexión.`
+  else estadoDescarga.textContent = `${total} de ${MODELOS_IDS.length} fichas guardadas.`
 }
 
 btnDescargar.addEventListener('click', async () => {
@@ -601,7 +537,7 @@ btnDescargar.addEventListener('click', async () => {
     }
     if (!enSegundoPlano) {
       await descargarPendientes(db, pintarProgreso)
-      await refrescarDescargados()
+      await recargarProgreso()
     }
   } catch (error) {
     estadoDescarga.textContent =
@@ -616,9 +552,7 @@ navigator.serviceWorker?.addEventListener('message', (evento: MessageEvent) => {
   if (datos?.tipo === 'progreso' && typeof datos.hechos === 'number' && typeof datos.total === 'number') {
     pintarProgreso(datos.hechos, datos.total)
   }
-  if (datos?.tipo === 'descarga-completa') {
-    void refrescarDescargados()
-  }
+  if (datos?.tipo === 'descarga-completa') void recargarProgreso()
 })
 
 // ── Instalación (Sesión 41) ──────────────────────────────────────────────
@@ -642,7 +576,7 @@ function pintarInstalacion(): void {
 btnInstalar.addEventListener('click', async () => {
   btnInstalar.disabled = true
   try {
-    await pedirInstalacion() // el resultado lo pinta pintarInstalacion() vía iniciarInstalacion
+    await pedirInstalacion()
   } finally {
     btnInstalar.disabled = false
   }
@@ -656,50 +590,124 @@ iniciarConexion((enLinea) => {
   window.clearTimeout(temporizadorConexion)
   if (!enLinea) {
     estuvoSinConexion = true
-    bandaConexion.hidden = false
-    bandaConexion.textContent = 'Sin conexión: los modelos y las fichas descargadas siguen disponibles.'
+    estadoConexion.hidden = false
+    estadoConexion.textContent = 'Sin conexión: los modelos y las fichas descargadas siguen disponibles.'
   } else if (estuvoSinConexion) {
     estuvoSinConexion = false
-    bandaConexion.hidden = false
-    bandaConexion.textContent = 'Volvió la conexión.'
+    estadoConexion.hidden = false
+    estadoConexion.textContent = 'Volvió la conexión.'
     temporizadorConexion = window.setTimeout(() => {
-      bandaConexion.hidden = true
+      estadoConexion.hidden = true
     }, 3000)
   } else {
-    bandaConexion.hidden = true
+    estadoConexion.hidden = true
   }
 })
 
-// ── Progreso del usuario (Sesión 33) + catálogo clicable ─────────────────
-async function conectarProgreso(base: IDBDatabase): Promise<void> {
-  const favoritos = new Set((await obtenerFavoritos(base)).map((registro) => registro.modeloId))
-  const tarjetas = document.querySelectorAll<HTMLElement>('.pattern-card')
+// ── Catálogo con progreso y nota cifrada (Sesiones 33-34) ───────────────
+const CLAVE_SAL = 'atlas3d-sal'
 
-  tarjetas.forEach((tarjeta, indice) => {
-    const modeloId = TARJETAS_IDS[indice]
-    if (!modeloId) return
+/** La sal no es secreta; se guarda en localStorage. Es la misma cada vez. */
+function obtenerOCrearSal(): Uint8Array {
+  const guardada = localStorage.getItem(CLAVE_SAL)
+  if (guardada) return Uint8Array.from(atob(guardada), (c) => c.charCodeAt(0))
+  const sal = crypto.getRandomValues(new Uint8Array(16))
+  localStorage.setItem(CLAVE_SAL, btoa(String.fromCharCode(...sal)))
+  return sal
+}
 
-    const estrella = document.createElement('button')
-    estrella.type = 'button'
-    estrella.className = 'card-fav' + (favoritos.has(modeloId) ? ' activo' : '')
-    estrella.title = 'Marcar como favorito'
-    estrella.textContent = '★'
-    estrella.addEventListener('click', async (evento) => {
-      evento.stopPropagation()
-      const esFavorito = await alternarFavorito(base, modeloId)
-      estrella.classList.toggle('activo', esFavorito)
+async function obtenerClave(): Promise<CryptoKey | null> {
+  if (claveSesion) return claveSesion
+  const contrasena = window.prompt(
+    'Contraseña para cifrar/descifrar la nota de estudio (la misma cada vez — no se guarda en ningún lado):'
+  )
+  if (!contrasena) return null
+  claveSesion = await derivarClaveDesdeContrasena(contrasena, obtenerOCrearSal())
+  return claveSesion
+}
+
+async function marcarVisto(id: string): Promise<void> {
+  if (!db) return
+  await marcarModeloVisto(db, id)
+  await recargarProgreso()
+}
+
+async function alternarFav(id: string): Promise<void> {
+  if (!db) return
+  await alternarFavorito(db, id)
+  await recargarProgreso()
+}
+
+async function guardarNota(id: string, texto: string): Promise<boolean> {
+  if (!db || !texto.trim()) return false
+  const clave = await obtenerClave()
+  if (!clave) return false
+  await guardarNotaDeEstudio(db, clave, id, texto)
+  await recargarProgreso()
+  return true
+}
+
+async function verNota(id: string): Promise<void> {
+  const registro = progresoActual.get(id)
+  if (!registro?.notaCifrada || !registro.notaIv) return
+  const clave = await obtenerClave()
+  if (!clave) return
+  try {
+    const texto = await leerNotaDeEstudio(clave, registro)
+    window.alert(`Nota de estudio de "${modeloPorId(id)?.nombre ?? id}":\n\n${texto}`)
+  } catch {
+    window.alert('No se pudo descifrar — la contraseña ingresada no es la correcta.')
+  }
+}
+
+function renderCatalogo(): void {
+  modelosGrid.innerHTML = CATALOGO.map((m) => {
+    const p = progresoActual.get(m.id)
+    const ultima = p?.ultimaVisita ? new Date(p.ultimaVisita).toLocaleString() : 'nunca'
+    const disponible = descargados.has(m.id) ? ' · <span class="disponible">✓ disponible sin conexión</span>' : ''
+    const favorito = p?.favorito ? '★ Favorito' : '☆ Marcar favorito'
+    const destacada = MODELO_DESTACADO === m.id ? ' destacada' : ''
+    return `<article class="modelo-card${destacada}" id="tarjeta-${m.id}" data-id="${m.id}">
+      <h2>${m.nombre}</h2>
+      <p class="resumen-card">${m.resumen}</p>
+      <p class="meta">Última visita: ${ultima}${disponible}</p>
+      <div class="acciones">
+        <button type="button" class="btn-ver3d" data-id="${m.id}">🧊 Ver en 3D</button>
+        <button type="button" class="btn-visitar" data-id="${m.id}">Marcar como visto</button>
+        <button type="button" class="btn-favorito" data-id="${m.id}">${favorito}</button>
+      </div>
+      <div class="nota-zona">
+        <input type="text" class="nota-input" placeholder="Nota de estudio..." />
+        <button type="button" class="btn-guardar-nota" data-id="${m.id}">🔒 Guardar nota</button>
+        <button type="button" class="btn-ver-nota" data-id="${m.id}" ${p?.notaCifrada ? '' : 'disabled'}>👁 Ver nota</button>
+      </div>
+    </article>`
+  }).join('')
+
+  modelosGrid.querySelectorAll<HTMLButtonElement>('.btn-ver3d').forEach((b) => {
+    b.addEventListener('click', () => {
+      elegirModelo(b.dataset.id!)
+      visorEl.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
-    tarjeta.append(estrella)
-
-    tarjeta.addEventListener('click', () => {
-      marcarModeloVisto(base, modeloId).catch((error) => console.error('Error al guardar el progreso:', error))
-      if (modeloPorId(modeloId)) {
-        elegirModelo(modeloId)
-        document.querySelector('#visor-3d')?.scrollIntoView({ behavior: 'smooth' })
-      } else {
-        avisarVisor('Ese modelo todavía no está en el visor: las guías construyen Capas, MVC y Microservicios.')
-      }
+  })
+  modelosGrid.querySelectorAll<HTMLButtonElement>('.btn-visitar').forEach((b) => {
+    b.addEventListener('click', () => void marcarVisto(b.dataset.id!))
+  })
+  modelosGrid.querySelectorAll<HTMLButtonElement>('.btn-favorito').forEach((b) => {
+    b.addEventListener('click', () => void alternarFav(b.dataset.id!))
+  })
+  modelosGrid.querySelectorAll<HTMLButtonElement>('.btn-guardar-nota').forEach((b) => {
+    b.addEventListener('click', () => {
+      const input = b.closest('.modelo-card')?.querySelector<HTMLInputElement>('.nota-input')
+      if (!input) return
+      const texto = input.value
+      void (async () => {
+        if (await guardarNota(b.dataset.id!, texto)) input.value = ''
+      })()
     })
+  })
+  modelosGrid.querySelectorAll<HTMLButtonElement>('.btn-ver-nota').forEach((b) => {
+    b.addEventListener('click', () => void verNota(b.dataset.id!))
   })
 }
 
@@ -710,11 +718,15 @@ async function iniciar(): Promise<void> {
   } catch (error) {
     console.error('Error al abrir IndexedDB:', error)
   }
-  await refrescarDescargados()
-  if (db) await conectarProgreso(db)
+  await recargarProgreso()
   elegirModelo(CATALOGO[0]!.id)
   pintarAvisos()
   pintarInstalacion()
+  void comprobarAR()
+  if (!yaDesplazado && MODELO_DESTACADO) {
+    yaDesplazado = true
+    document.getElementById(`tarjeta-${MODELO_DESTACADO}`)?.scrollIntoView({ block: 'center' })
+  }
 }
 
 void iniciar()

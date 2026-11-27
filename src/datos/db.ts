@@ -149,6 +149,15 @@ export function obtenerFavoritos(db: IDBDatabase): Promise<RegistroProgreso[]> {
   })
 }
 
+/** Todo el progreso (para las tarjetas del catálogo: favorito y última visita por modelo). */
+export function obtenerTodoElProgreso(db: IDBDatabase): Promise<RegistroProgreso[]> {
+  return new Promise((resolve, reject) => {
+    const peticion = db.transaction('progreso', 'readonly').objectStore('progreso').getAll()
+    peticion.onsuccess = () => resolve(peticion.result as RegistroProgreso[])
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
 /** Guarda la sal del cifrado (no es secreta; la contraseña nunca se guarda). */
 export function guardarConfig(db: IDBDatabase, clave: string, valor: unknown): Promise<void> {
   return new Promise((resolve, reject) => {
