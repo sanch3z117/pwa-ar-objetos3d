@@ -1,0 +1,45 @@
+{
+  "id": "microservicios",
+  "nombre": "Microservicios",
+  "resumen": "Servicios pequeños e independientes, cada uno con sus propios datos.",
+  "cuandoUsarla": "Cuando el equipo y el sistema crecen y necesitas desplegar partes por separado, escalar solo lo que lo necesita y aislar fallos.",
+  "riesgo": "Es fácil terminar con un sistema distribuido sin necesidad: más red, más latencia, más fallos parciales y consistencia eventual que hay que diseñar.",
+  "piezas": {
+    "cliente": {
+      "responsabilidad": "Aplicación web o móvil. Solo conoce la dirección del API Gateway.",
+      "hablaCon": ["API Gateway"]
+    },
+    "gateway": {
+      "responsabilidad": "Punto de entrada único: enruta, autentica y limita el tráfico. Oculta al cliente cuántos servicios hay.",
+      "hablaCon": ["Cliente", "Usuarios", "Pedidos", "Pagos"]
+    },
+    "usuarios": {
+      "responsabilidad": "Gestiona cuentas y perfiles. Guarda solo los datos que le pertenecen.",
+      "hablaCon": ["BD Usuarios"]
+    },
+    "pedidos": {
+      "responsabilidad": "Registra pedidos y publica eventos cuando algo cambia, sin saber quién los escucha.",
+      "hablaCon": ["BD Pedidos", "Bus de mensajes"]
+    },
+    "pagos": {
+      "responsabilidad": "Cobra. Se entera de los pedidos por el bus, sin que Pedidos lo conozca.",
+      "hablaCon": ["BD Pagos", "Bus de mensajes"]
+    },
+    "bd-usuarios": {
+      "responsabilidad": "Datos propios del servicio de Usuarios. Ningún otro servicio la consulta directamente.",
+      "hablaCon": ["Usuarios"]
+    },
+    "bd-pedidos": {
+      "responsabilidad": "Datos propios del servicio de Pedidos.",
+      "hablaCon": ["Pedidos"]
+    },
+    "bd-pagos": {
+      "responsabilidad": "Datos propios del servicio de Pagos.",
+      "hablaCon": ["Pagos"]
+    },
+    "broker": {
+      "responsabilidad": "Reparte eventos entre servicios sin que se llamen unos a otros: los desacopla en el tiempo.",
+      "hablaCon": ["Pedidos", "Pagos"]
+    }
+  }
+}

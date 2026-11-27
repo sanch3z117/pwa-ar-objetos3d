@@ -1,0 +1,29 @@
+{
+  "id": "capas",
+  "nombre": "Arquitectura en capas",
+  "resumen": "Niveles apilados: cada capa solo habla con la inmediatamente inferior.",
+  "cuandoUsarla": "Cuando el sistema tiene responsabilidades claramente distintas (pantalla, negocio, acceso a datos) y quieres que los cambios de una no arrastren a las demás.",
+  "riesgo": "Si una capa salta a otra que no le corresponde, la separación se vuelve decorativa. También puede añadir ceremonia: mucho código de paso entre capas.",
+  "piezas": {
+    "usuario": {
+      "responsabilidad": "Quien usa la aplicación; solo ve la capa de presentación.",
+      "hablaCon": ["Presentación"]
+    },
+    "presentacion": {
+      "responsabilidad": "Pantallas, formularios y validaciones de forma. Nunca consulta datos por su cuenta: pide a la lógica de negocio.",
+      "hablaCon": ["Lógica de negocio"]
+    },
+    "negocio": {
+      "responsabilidad": "Las reglas: validar, calcular, decidir. Aquí vive lo que hace valiosa a la aplicación.",
+      "hablaCon": ["Presentación", "Acceso a datos"]
+    },
+    "acceso": {
+      "responsabilidad": "Traduce la lógica en consultas. Las capas de arriba no conocen cómo se almacenan los datos.",
+      "hablaCon": ["Lógica de negocio", "Base de datos"]
+    },
+    "bd": {
+      "responsabilidad": "Almacenamiento permanente. Solo la capa de acceso a datos le habla.",
+      "hablaCon": ["Acceso a datos"]
+    }
+  }
+}

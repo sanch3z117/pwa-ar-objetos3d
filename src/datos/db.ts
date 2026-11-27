@@ -1,6 +1,8 @@
 // db.ts — IndexedDB del Atlas 3D: el progreso del usuario.
 // Sesión 33: esquema, CRUD, consultas con índice/cursor y nota de estudio
 // cifrada (reutiliza cripto.ts, el patrón de la Sesión 22).
+// Sesión 37: store `descargas` para la bandeja de fichas descargadas.
+// Sesión 40: migración de los identificadores de la demo (modelo-demo-N) a los reales.
 
 import { cifrarTexto, descifrarTexto } from './cripto.ts'
 
@@ -12,22 +14,77 @@ export interface RegistroProgreso {
   notaIv: Uint8Array | null
 }
 
-/** Abre (o crea) la base de datos del progreso. Los stores e índices solo se tocan aquí. */
+/** Estado de la descarga de una ficha de modelo. */
+export interface Descarga {
+  modeloId: string
+  estado: 'pendiente' | 'listo'
+}
+
+/** Sesión 40: correspondencia entre los identificadores viejos y los nuevos. */
+export const RENOMBRES_V3: Record<string, string> = {
+  'modelo-demo-1': 'mvc',
+  'modelo-demo-2': 'capas',
+  'modelo-demo-3': 'microservicios',
+}
+
+const NOMBRE_DB = 'atlas3d-progreso-db'
+const VERSION_DB = 3
+
+/** Abre (o migra) la base de datos del progreso. Los stores e índices solo se tocan aquí. */
 export function abrirBaseDeDatos(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const peticion = indexedDB.open('atlas3d-progreso-db', 1)
+    const peticion = indexedDB.open(NOMBRE_DB, VERSION_DB)
 
     peticion.onupgradeneeded = event => {
       const db = (event.target as IDBOpenDBRequest).result
-      const store = db.createObjectStore('progreso', { keyPath: 'modeloId' })
-      store.createIndex('porFavorito', 'favorito', { unique: false })
-      store.createIndex('porUltimaVisita', 'ultimaVisita', { unique: false })
-      db.createObjectStore('config', { keyPath: 'clave' })
+      const tx = (event.target as IDBOpenDBRequest).transaction!
+
+      // Migración por tramos (Sesión 22/26): quien viene de una versión anterior
+      // conserva su progreso y solo recibe lo nuevo.
+      if (event.oldVersion < 1) {
+        const store = db.createObjectStore('progreso', { keyPath: 'modeloId' })
+        store.createIndex('porFavorito', 'favorito', { unique: false })
+        store.createIndex('porUltimaVisita', 'ultimaVisita', { unique: false })
+        db.createObjectStore('config', { keyPath: 'clave' })
+      }
+
+      if (event.oldVersion < 2) {
+        // Sesión 37: cola de descargas de fichas.
+        db.createObjectStore('descargas', { keyPath: 'modeloId' })
+      }
+
+      if (event.oldVersion >= 1 && event.oldVersion < 3) {
+        // Sesión 40: la clave de un registro no se puede cambiar: se lee cada
+        // registro viejo, se escribe con la clave nueva y se borra el viejo,
+        // todo dentro de la transacción de la migración.
+        migrarIdentificadores(tx.objectStore('progreso'), false)
+        migrarIdentificadores(tx.objectStore('descargas'), true)
+      }
     }
 
     peticion.onsuccess = event => resolve((event.target as IDBOpenDBRequest).result)
     peticion.onerror = event => reject((event.target as IDBOpenDBRequest).error)
   })
+}
+
+/**
+ * Reescribe los registros con identificador viejo. En `descargas` vuelven a
+ * «pendiente»: la caché de modelos aún no tiene los archivos nuevos.
+ */
+function migrarIdentificadores(store: IDBObjectStore, reiniciarDescarga: boolean): void {
+  for (const [viejo, nuevo] of Object.entries(RENOMBRES_V3)) {
+    const lectura = store.get(viejo)
+    lectura.onsuccess = () => {
+      const registro = lectura.result as Record<string, unknown> | undefined
+      if (!registro) return
+      store.delete(viejo)
+      store.put({
+        ...registro,
+        modeloId: nuevo,
+        ...(reiniciarDescarga ? { estado: 'pendiente' } : {}),
+      })
+    }
+  }
 }
 
 /** Marca un modelo como visto. put(): crea el registro la primera vez, actualiza después. */
@@ -107,7 +164,7 @@ export function obtenerConfig<T>(db: IDBDatabase, clave: string): Promise<T | un
   return new Promise((resolve, reject) => {
     const tx = db.transaction('config', 'readonly')
     const peticion = tx.objectStore('config').get(clave)
-    peticion.onsuccess = () => resolve(peticion.result ? (peticion.result.valor as T) : undefined)
+    peticion.onsuccess = () => resolve(peticion.result ? ((peticion.result as { valor: T }).valor) : undefined)
     peticion.onerror = () => reject(peticion.error)
   })
 }
@@ -141,4 +198,36 @@ export async function guardarNotaDeEstudio(db: IDBDatabase, clave: CryptoKey, mo
 /** Descifra la nota de estudio de un registro. */
 export function leerNotaDeEstudio(clave: CryptoKey, registro: RegistroProgreso): Promise<string> {
   return descifrarTexto(clave, { cifrado: registro.notaCifrada!, iv: registro.notaIv! })
+}
+
+// --- Sesión 37: cola de descargas de fichas ------------------------------
+
+/** Anota (o reinicia a «pendiente») la descarga de varios modelos. */
+export function encolarDescargas(db: IDBDatabase, ids: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('descargas', 'readwrite')
+    const store = tx.objectStore('descargas')
+    ids.forEach(modeloId => store.put({ modeloId, estado: 'pendiente' } satisfies Descarga))
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
+/** Todas las entradas de la cola de descargas. */
+export function obtenerDescargas(db: IDBDatabase): Promise<Descarga[]> {
+  return new Promise((resolve, reject) => {
+    const peticion = db.transaction('descargas', 'readonly').objectStore('descargas').getAll()
+    peticion.onsuccess = () => resolve(peticion.result as Descarga[])
+    peticion.onerror = () => reject(peticion.error)
+  })
+}
+
+/** Marca una ficha como descargada. */
+export function marcarDescargaLista(db: IDBDatabase, modeloId: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('descargas', 'readwrite')
+    tx.objectStore('descargas').put({ modeloId, estado: 'listo' } satisfies Descarga)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
 }

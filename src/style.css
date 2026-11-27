@@ -24,7 +24,7 @@ a { color: inherit; text-decoration: none; }
 .brand { align-items: center; display: flex; font-size: 23px; gap: 11px; letter-spacing: -.8px; white-space: nowrap; }
 .brand img { border-radius: 11px; }
 .brand strong { color: var(--coral); font-weight: normal; }
-.main-nav { display: flex; gap: 32px; margin-left: auto; }
+.main-nav { display: flex; flex-wrap: wrap; gap: 32px; margin-left: auto; }
 .main-nav a { color: var(--muted); font-family: Arial, sans-serif; font-size: 12px; letter-spacing: 1.5px; padding: 8px 0; text-transform: uppercase; }
 .main-nav a.active, .main-nav a:hover { color: var(--ink); border-bottom: 2px solid var(--coral); }
 .status { color: var(--muted); font-family: Arial, sans-serif; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
@@ -62,3 +62,91 @@ h1 em, h2 em { color: var(--coral); font-style: normal; }
 
 @media (max-width: 850px) { .site-header { gap: 16px; padding: 16px 5vw; }.main-nav { gap: 14px; }.status { display: none; }.hero-section { grid-template-columns: 1fr; padding: 55px 5vw 50px; }.hero-visual { margin-top: 34px; min-height: 390px; }.section-heading { align-items: start; flex-direction: column; gap: 22px; }.pattern-grid { grid-template-columns: repeat(2, 1fr); }.catalog-section { padding: 60px 5vw; } }
 @media (max-width: 480px) { .main-nav { gap: 12px; }.main-nav a { font-size: 10px; letter-spacing: .8px; }.brand { font-size: 19px; }.hero-section { padding-top: 42px; } h1 { letter-spacing: -2px; }.hero-actions { align-items: start; flex-direction: column; gap: 20px; }.hero-visual { min-height: 310px; }.cube { height: 120px; width: 120px; }.pattern-grid { grid-template-columns: 1fr; }.pattern-card { min-height: 160px; }.atlas-footer { flex-direction: column; gap: 10px; } }
+
+/* Sesiones 35 y 36 — visor 3D y cámara de fondo */
+.visor-section { border-top: 1px solid var(--line); padding: 78px 6vw 92px; }
+.visor-heading { align-items: end; display: flex; gap: 40px; justify-content: space-between; margin-bottom: 34px; }
+.visor-heading h2 { font-size: clamp(35px, 4vw, 56px); font-weight: normal; letter-spacing: -2px; line-height: 1; margin: 0; }
+.visor-intro { color: var(--muted); font-family: Arial, sans-serif; font-size: 14px; line-height: 1.7; max-width: 360px; }
+.visor-marco { background: var(--ink); padding: 14px; }
+.visor { background: #0b1220; height: 460px; overflow: hidden; position: relative; }
+.visor canvas { display: block; height: 100% !important; position: relative; width: 100% !important; z-index: 1; }
+.fondo-camara { height: 100%; inset: 0; object-fit: cover; position: absolute; width: 100%; z-index: 0; }
+.fondo-camara[hidden] { display: none; }
+.visor-controles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.visor-controles button { background: var(--teal); border: none; color: var(--ink); cursor: pointer; font-family: Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .5px; padding: 12px 16px; text-transform: uppercase; }
+.visor-controles button:hover:not(:disabled) { background: var(--gold); }
+.visor-controles button:disabled { background: #cbd5e0; cursor: not-allowed; opacity: .7; }
+.visor-aviso { color: var(--muted); font-family: Arial, sans-serif; font-size: 12px; line-height: 1.5; margin: 12px 0 0; min-height: 1.4em; }
+.visor-lectura { color: var(--teal); font-family: Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .5px; margin: 10px 0 0; min-height: 1.2em; }
+.visor-nota { border-top: 1px solid rgba(217,226,236,.25); color: #bcccdc; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.6; margin: 14px 0 0; padding-top: 12px; }
+
+@media (max-width: 850px) {
+  .visor-heading { align-items: start; flex-direction: column; gap: 18px; }
+  .visor-section { padding: 60px 5vw; }
+  .visor { height: 360px; }
+}
+
+@media (max-width: 480px) {
+  .visor { height: 300px; }
+  .visor-controles button { flex: 1 1 100%; }
+}
+
+/* ── Sesiones 37-42: panel del modelo, fichas, AR e instalación ─────────── */
+.fondo-camara { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.fondo-camara[hidden] { display: none; }
+.visor canvas { z-index: 1; }
+
+.modelo-panel { min-height: 25em; }
+.modelo-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.modelo-tabs .tab { background: #e3ebf0; border: 1px solid var(--line); color: var(--ink); cursor: pointer; font-family: Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .4px; padding: 9px 14px; text-transform: uppercase; }
+.modelo-tabs .tab[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.modelo-resumen { color: var(--ink); font-size: 15px; line-height: 1.5; margin: 14px 0 6px; }
+
+.leyenda { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 14px; }
+.leyenda-item { align-items: center; color: var(--muted); display: inline-flex; font-family: Arial, sans-serif; font-size: 11px; gap: 6px; letter-spacing: .3px; }
+.leyenda-item i { border-radius: 3px; display: inline-block; height: 11px; width: 11px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+.chip { align-items: center; background: #fff; border: 1px solid var(--line); color: var(--ink); cursor: pointer; display: inline-flex; font-family: Arial, sans-serif; font-size: 11.5px; gap: 6px; padding: 7px 11px; }
+.chip i { border-radius: 3px; display: inline-block; height: 9px; width: 9px; }
+.chip:hover { border-color: var(--ink); }
+.chip.activo { background: var(--gold); border-color: var(--ink); font-weight: 700; }
+
+.detalle { background: #fff; border: 1px solid var(--line); font-family: Arial, sans-serif; font-size: 13px; line-height: 1.55; margin-bottom: 16px; padding: 14px 16px; }
+.detalle h3 { font-family: Georgia, serif; font-size: 18px; font-weight: normal; margin: 0 0 6px; }
+.detalle-rol { color: var(--muted); font-family: Arial, sans-serif; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; vertical-align: middle; }
+.detalle-resp { color: var(--ink); }
+.detalle-aviso { color: var(--coral); font-size: 12px; margin-bottom: 0; }
+.detalle-modelo { margin-top: 0; }
+
+.descargas { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.descargas button, .instalar-barra button { background: var(--gold); border: none; color: var(--ink); cursor: pointer; font-family: Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .5px; padding: 12px 16px; text-transform: uppercase; }
+.descargas button:disabled { cursor: progress; opacity: .6; }
+.descargas span { color: var(--muted); font-family: Arial, sans-serif; font-size: 12px; }
+
+.diag-ar { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.diag-ar summary { color: var(--muted); cursor: pointer; font-family: Arial, sans-serif; font-size: 12px; letter-spacing: .4px; }
+.diag-ar pre { background: #0b1220; color: #d6e2ee; font-size: 11px; line-height: 1.6; margin: 10px 0; overflow-x: auto; padding: 12px; white-space: pre-wrap; }
+.diag-ar button { background: none; border: 1px solid var(--line); color: var(--ink); cursor: pointer; font-family: Arial, sans-serif; font-size: 11px; padding: 7px 12px; }
+
+.instalar-zona { border-top: 1px solid var(--line); padding: 40px 6vw; }
+.instalar-zona h2 { font-family: Georgia, serif; font-size: 24px; font-weight: normal; margin: 0 0 14px; }
+.instalar-barra { align-items: center; display: flex; flex-wrap: wrap; gap: 14px; }
+.instalar-barra #estado-instalacion { color: var(--muted); font-family: Arial, sans-serif; font-size: 13px; }
+
+.banda-conexion { background: #f6bd60; bottom: 0; color: #102a43; font-family: Arial, sans-serif; font-size: 13px; left: 0; padding: 12px 18px; position: fixed; right: 0; text-align: center; z-index: 50; }
+
+.pattern-card { cursor: pointer; position: relative; }
+.card-fav { background: none; border: none; color: #bcccdc; cursor: pointer; font-size: 18px; line-height: 1; padding: 6px; position: absolute; right: 6px; top: 6px; z-index: 2; }
+.card-fav.activo { color: var(--gold); }
+
+/* Overlay de realidad aumentada: el navegador lo estira sobre la cámara. */
+.xr-overlay { display: none; touch-action: none; }
+.xr-overlay.activa { align-items: center; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: .5em; justify-content: flex-end; left: 0; padding: 1em; position: fixed; right: 0; top: 0; }
+.xr-overlay p { background: rgba(11, 18, 32, .78); border-radius: 8px; color: #e8e2cf; font-family: Arial, sans-serif; font-size: .82em; margin: 0; max-width: 92vw; padding: .45em .8em; text-align: center; }
+.xr-overlay .xr-datos { font-size: .68em; opacity: .9; }
+.xr-botones { display: flex; gap: .5em; }
+.xr-botones button { background: #ffcc29; border: 0; border-radius: 8px; color: #0b1220; cursor: pointer; font-family: Arial, sans-serif; font-size: .95em; font-weight: 700; padding: .7em 1.1em; }
+.xr-botones #btn-pieza-ant, .xr-botones #btn-pieza-sig { padding: .7em 1.1em; }
+

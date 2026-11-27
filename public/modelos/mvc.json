@@ -1,0 +1,25 @@
+{
+  "id": "mvc",
+  "nombre": "Patrón MVC",
+  "resumen": "Tres responsabilidades separadas: datos y reglas, pantalla, y quien las coordina.",
+  "cuandoUsarla": "Cuando la interfaz cambia con frecuencia y quieres aislar la lógica de negocio de cómo se muestra. Es la base de muchas aplicaciones con formularios y listas.",
+  "riesgo": "Si el controlador crece sin control, termina haciendo de todo. Conviene partirlo cuando empieza a mezclar validación, navegación y acceso a datos.",
+  "piezas": {
+    "usuario": {
+      "responsabilidad": "Origina las acciones: un toque, un clic, un formulario enviado.",
+      "hablaCon": ["Vista"]
+    },
+    "vista": {
+      "responsabilidad": "Dibuja los datos y capta lo que hace el usuario. No decide nada por su cuenta.",
+      "hablaCon": ["Controlador"]
+    },
+    "controlador": {
+      "responsabilidad": "Interpreta cada acción y decide qué cambio pedirle al modelo. Es el único que orquesta.",
+      "hablaCon": ["Vista", "Modelo"]
+    },
+    "modelo": {
+      "responsabilidad": "Guarda los datos y aplica las reglas del negocio. No sabe cómo se ven ni quién lo observa.",
+      "hablaCon": ["Vista"]
+    }
+  }
+}
